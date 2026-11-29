@@ -6,12 +6,8 @@
         <ion-icon name="shield-checkmark-outline" class="brand-icon"></ion-icon>
         <div>
           <h1 class="app-title">BioAuth</h1>
-          <p class="app-subtitle">Face Liveness &amp; Perfiles</p>
+          <p class="app-subtitle">Identidad y seguridad facial</p>
         </div>
-      </div>
-      <div class="connection-status-pill">
-        <span class="status-dot"></span>
-        <span>Online</span>
       </div>
     </div>
 
@@ -21,27 +17,30 @@
         type="button"
         class="nav-tab-btn"
         [class.active]="vistaActual === 'biometria'"
-        (click)="cambiarVista('biometria')">
+        (click)="cambiarVista('biometria')"
+      >
         <ion-icon name="finger-print-outline"></ion-icon>
-        <span>Liveness</span>
+        <span>Verificar</span>
       </button>
 
       <button
         type="button"
         class="nav-tab-btn"
         [class.active]="vistaActual === 'perfil'"
-        (click)="cambiarVista('perfil')">
+        (click)="cambiarVista('perfil')"
+      >
         <ion-icon name="person-outline"></ion-icon>
-        <span>Mi Perfil</span>
+        <span>Mi perfil</span>
       </button>
 
       <button
         type="button"
         class="nav-tab-btn btn-crear-tab"
         [class.active]="vistaActual === 'crear'"
-        (click)="cambiarVista('crear')">
+        (click)="cambiarVista('crear')"
+      >
         <ion-icon name="person-add-outline"></ion-icon>
-        <span>Crear Perfil</span>
+        <span>Nuevo perfil</span>
       </button>
     </div>
   </ion-toolbar>
@@ -49,7 +48,6 @@
 
 <ion-content [fullscreen]="true" class="main-content">
   <div class="content-wrapper">
-
     <!-- ========================================== -->
     <!-- 1. VISTA: MI PERFIL (CARGAR Y ACTUALIZAR FOTO) -->
     <!-- ========================================== -->
@@ -58,28 +56,42 @@
       <div class="search-user-box">
         <div class="input-container flex-1">
           <ion-input
-            label="Buscar Usuario en PostgreSQL"
+            label="Nombre de usuario"
             labelPlacement="floating"
             fill="outline"
             [(ngModel)]="perfilIdInput"
-            placeholder="Ej: joel"
-            class="custom-input">
+            placeholder="Ej: maria.perez"
+            class="custom-input"
+          >
           </ion-input>
         </div>
         <button
           type="button"
           class="btn-search-profile"
           (click)="cargarPerfil()"
-          [disabled]="perfilCargando">
+          [disabled]="perfilCargando || !perfilIdInput.trim()"
+        >
           <ion-spinner *ngIf="perfilCargando" name="crescent"></ion-spinner>
           <ion-icon *ngIf="!perfilCargando" name="refresh-outline"></ion-icon>
           <span>{{ perfilCargando ? 'Cargando...' : 'Cargar' }}</span>
         </button>
       </div>
 
-      <div *ngIf="perfilError" class="auth-error-banner">
+      <div *ngIf="perfilError" class="auth-error-banner" role="alert">
         <ion-icon name="alert-circle"></ion-icon>
-        <span>{{ perfilError }}</span>
+        <div class="error-message-content">
+          <span>{{ perfilError }}</span>
+          <button
+            *ngIf="perfilErrorTecnico"
+            type="button"
+            class="error-details-toggle"
+            (click)="perfilDetallesErrorVisibles = !perfilDetallesErrorVisibles"
+            [attr.aria-expanded]="perfilDetallesErrorVisibles"
+          >
+            {{ perfilDetallesErrorVisibles ? 'Ocultar detalles técnicos' : 'Ver detalles técnicos' }}
+          </button>
+          <pre *ngIf="perfilDetallesErrorVisibles" class="error-details-json">{{ perfilErrorTecnico | json }}</pre>
+        </div>
       </div>
 
       <div *ngIf="perfilMsg" class="status-feedback-banner">
@@ -96,7 +108,8 @@
               [src]="perfilData.foto"
               alt="Perfil"
               class="profile-img"
-              (error)="onFotoError()" />
+              (error)="onFotoError()"
+            />
             <div *ngIf="!perfilData.foto" class="profile-img-placeholder">
               <ion-icon name="person-outline"></ion-icon>
             </div>
@@ -107,10 +120,6 @@
 
           <h3 class="profile-name">{{ perfilData.nombre }} {{ perfilData.apellido }}</h3>
           <p class="profile-username">@{{ perfilData.usuario }}</p>
-          <div class="profile-tags">
-            <span class="tag-badge tag-role">{{ perfilData.rol || 'censista' }}</span>
-            <span class="tag-badge tag-bio">{{ perfilData.estado_biometria || 'NO_REGISTRADO' }}</span>
-          </div>
         </div>
 
         <!-- Detalles de la tabla 'usuarios' -->
@@ -143,16 +152,15 @@
         <!-- Sección: Actualizar Foto con Cámara o Galería -->
         <div class="photo-action-section">
           <h4>Actualizar Foto de Perfil</h4>
-          <p class="photo-hint">
-            Se comprime a <strong>600 px (calidad 70%)</strong> y se guarda directamente en PostgreSQL.
-          </p>
+          <p class="photo-hint">La foto se optimiza automáticamente para que el perfil cargue más rápido.</p>
 
           <div class="photo-buttons-row">
             <button
               type="button"
               class="photo-btn btn-cam"
               (click)="capturarFotoPerfil('camera')"
-              [disabled]="subiendoFotoPerfil">
+              [disabled]="subiendoFotoPerfil"
+            >
               <ion-icon name="camera-outline"></ion-icon>
               <span>Tomar Foto</span>
             </button>
@@ -161,7 +169,8 @@
               type="button"
               class="photo-btn btn-gal"
               (click)="capturarFotoPerfil('photos')"
-              [disabled]="subiendoFotoPerfil">
+              [disabled]="subiendoFotoPerfil"
+            >
               <ion-icon name="image-outline"></ion-icon>
               <span>Galería</span>
             </button>
@@ -169,17 +178,13 @@
 
           <div *ngIf="subiendoFotoPerfil" class="uploading-indicator">
             <ion-spinner name="crescent" color="primary"></ion-spinner>
-            <span>Procesando y guardando foto en backend...</span>
+            <span>Procesando y guardando la foto...</span>
           </div>
         </div>
 
-        <button
-          type="button"
-          class="btn-primary-action"
-          style="margin-top: 16px;"
-          (click)="usarUsuarioEnBiometria()">
+        <button type="button" class="btn-primary-action" style="margin-top: 16px" (click)="usarUsuarioEnBiometria()">
           <ion-icon name="finger-print-outline"></ion-icon>
-          <span>Validar este Usuario con Face Liveness</span>
+          <span>Validar esta identidad con reconocimiento facial</span>
         </button>
       </div>
     </div>
@@ -196,7 +201,7 @@
           </div>
           <div>
             <h3>Crear Nuevo Perfil</h3>
-            <span class="helper-text">Registra usuario y foto en PostgreSQL (`usuarios`)</span>
+            <span class="helper-text">Completa los datos para crear un perfil nuevo.</span>
           </div>
         </div>
 
@@ -215,18 +220,30 @@
           </div>
         </div>
 
-        <div *ngIf="crearError" class="auth-error-banner" style="margin-top: 12px;">
+        <div *ngIf="crearError" class="auth-error-banner" style="margin-top: 12px" role="alert">
           <ion-icon name="alert-circle"></ion-icon>
-          <span>{{ crearError }}</span>
+          <div class="error-message-content">
+            <span>{{ crearError }}</span>
+            <button
+              *ngIf="crearErrorTecnico"
+              type="button"
+              class="error-details-toggle"
+              (click)="crearDetallesErrorVisibles = !crearDetallesErrorVisibles"
+              [attr.aria-expanded]="crearDetallesErrorVisibles"
+            >
+              {{ crearDetallesErrorVisibles ? 'Ocultar detalles técnicos' : 'Ver detalles técnicos' }}
+            </button>
+            <pre *ngIf="crearDetallesErrorVisibles" class="error-details-json">{{ crearErrorTecnico | json }}</pre>
+          </div>
         </div>
 
-        <div *ngIf="crearMsg" class="status-feedback-banner" style="margin-top: 12px;">
+        <div *ngIf="crearMsg" class="status-feedback-banner" style="margin-top: 12px">
           <ion-icon name="checkmark-circle-outline"></ion-icon>
           <span>{{ crearMsg }}</span>
         </div>
 
         <!-- Campos del Formulario de la tabla usuarios -->
-        <div class="form-grid" style="margin-top: 16px;">
+        <div class="form-grid" style="margin-top: 16px">
           <div class="input-container">
             <ion-input
               label="Nombre *"
@@ -234,7 +251,8 @@
               fill="outline"
               [(ngModel)]="nuevoUsuario.nombre"
               placeholder="Ej: Elvis"
-              class="custom-input">
+              class="custom-input"
+            >
             </ion-input>
           </div>
 
@@ -245,7 +263,8 @@
               fill="outline"
               [(ngModel)]="nuevoUsuario.apellido"
               placeholder="Ej: Chang"
-              class="custom-input">
+              class="custom-input"
+            >
             </ion-input>
           </div>
 
@@ -256,7 +275,8 @@
               fill="outline"
               [(ngModel)]="nuevoUsuario.usuario"
               placeholder="Ej: elvis"
-              class="custom-input">
+              class="custom-input"
+            >
             </ion-input>
           </div>
 
@@ -268,7 +288,8 @@
               fill="outline"
               [(ngModel)]="nuevoUsuario.email"
               placeholder="Ej: elvis@correo.com"
-              class="custom-input">
+              class="custom-input"
+            >
             </ion-input>
           </div>
 
@@ -280,7 +301,8 @@
               fill="outline"
               [(ngModel)]="nuevoUsuario.contrasena"
               placeholder="Default: 123456"
-              class="custom-input">
+              class="custom-input"
+            >
             </ion-input>
           </div>
 
@@ -291,7 +313,8 @@
               fill="outline"
               [(ngModel)]="nuevoUsuario.telefono"
               placeholder="Ej: 555-1234"
-              class="custom-input">
+              class="custom-input"
+            >
             </ion-input>
           </div>
 
@@ -303,7 +326,8 @@
                 type="number"
                 fill="outline"
                 [(ngModel)]="nuevoUsuario.edad"
-                class="custom-input">
+                class="custom-input"
+              >
               </ion-input>
             </div>
 
@@ -314,7 +338,8 @@
                 type="date"
                 fill="outline"
                 [(ngModel)]="nuevoUsuario.fechaNacimiento"
-                class="custom-input">
+                class="custom-input"
+              >
               </ion-input>
             </div>
           </div>
@@ -323,18 +348,19 @@
         <button
           type="button"
           class="btn-primary-action"
-          style="margin-top: 20px;"
+          style="margin-top: 20px"
           (click)="guardarNuevoPerfil()"
-          [disabled]="crearCargando">
+          [disabled]="crearCargando"
+        >
           <ion-spinner *ngIf="crearCargando" name="crescent"></ion-spinner>
           <ion-icon *ngIf="!crearCargando" name="save-outline"></ion-icon>
-          <span>{{ crearCargando ? 'Guardando en PostgreSQL...' : 'Guardar Perfil' }}</span>
+          <span>{{ crearCargando ? 'Creando perfil...' : 'Crear perfil' }}</span>
         </button>
       </div>
     </div>
 
     <!-- ========================================== -->
-    <!-- 3. VISTA: BIOMETRÍA Y FACE LIVENESS (AWS) -->
+    <!-- 3. VISTA: VERIFICACIÓN DE IDENTIDAD -->
     <!-- ========================================== -->
     <ng-container *ngIf="vistaActual === 'biometria'">
       <!-- Tarjeta de Identificación del Usuario -->
@@ -342,31 +368,32 @@
         <div class="card-header-custom">
           <ion-icon name="person-outline" class="card-title-icon"></ion-icon>
           <div>
-            <h4>Identidad de Usuario</h4>
-            <span class="helper-text">Introduce tu identificador para la prueba biométrica</span>
+            <h4>Mi identidad</h4>
+            <span class="helper-text">Escribe tu nombre de usuario para continuar.</span>
           </div>
         </div>
         <div class="input-container">
           <ion-input
-            label="ID de Usuario"
+            label="Nombre de usuario"
             labelPlacement="floating"
             fill="outline"
             [(ngModel)]="userId"
-            placeholder="Ej: joel"
-            class="custom-input">
+            placeholder="Escribe tu usuario"
+            class="custom-input"
+          >
           </ion-input>
         </div>
       </div>
 
-      <!-- Módulo Principal: AWS Face Liveness -->
+      <!-- Verificación facial -->
       <div class="liveness-hero-card">
         <div class="hero-header">
           <div class="hero-badge">
             <ion-icon name="finger-print-outline"></ion-icon>
-            <span>AWS REKOGNITION FACE LIVENESS</span>
+            <span>RECONOCIMIENTO FACIAL</span>
           </div>
-          <h3>Prueba de Vida en Vivo</h3>
-          <p>Verificación 3D contra spoofing, máscaras y fotos con detección de destellos lumínicos.</p>
+          <h3>Confirma que eres tú</h3>
+          <p>Sigue las instrucciones de cámara para confirmar que estás presente y verificar tu identidad.</p>
         </div>
 
         <div class="hero-actions">
@@ -374,11 +401,12 @@
             type="button"
             class="hero-btn btn-liveness-reg"
             (click)="iniciarLiveness('registro')"
-            [disabled]="!userId.trim() || cargando">
+            [disabled]="!userId.trim() || cargando"
+          >
             <ion-icon name="videocam-outline"></ion-icon>
             <div class="btn-info">
-              <strong>Registrar con Liveness</strong>
-              <span>Generar sesión y enrolar rostro</span>
+              <strong>Registrar mi rostro</strong>
+              <span>Prepara tu perfil para futuras verificaciones</span>
             </div>
           </button>
 
@@ -386,60 +414,68 @@
             type="button"
             class="hero-btn btn-liveness-ver"
             (click)="iniciarLiveness('verificacion')"
-            [disabled]="!userId.trim() || cargando">
+            [disabled]="!userId.trim() || cargando"
+          >
             <ion-icon name="shield-checkmark-outline"></ion-icon>
             <div class="btn-info">
-              <strong>Verificar con Liveness</strong>
-              <span>Validar identidad en tiempo real</span>
+              <strong>Verificar mi identidad</strong>
+              <span>Comprueba que el rostro coincide con tu perfil</span>
             </div>
           </button>
         </div>
       </div>
 
       <!-- Módulo Secundario: Consultas y Acciones de Base de Datos -->
-      <div class="status-queries-container">
-        <button
-          type="button"
-          class="secondary-action-btn"
-          (click)="consultarEstado()"
-          [disabled]="!userId.trim() || cargando">
-          <ion-icon name="time-outline" class="icon-query"></ion-icon>
-          <span>Consultar Estado (AWS Lambda)</span>
-        </button>
+      <details class="advanced-actions">
+        <summary>Opciones avanzadas</summary>
+        <div class="status-queries-container">
+          <button
+            type="button"
+            class="secondary-action-btn"
+            (click)="consultarEstado()"
+            [disabled]="!userId.trim() || cargando"
+          >
+            <ion-icon name="time-outline" class="icon-query"></ion-icon>
+            <span>Consultar estado de mi verificación</span>
+          </button>
 
-        <button
-          type="button"
-          class="secondary-action-btn btn-backend-http"
-          (click)="consultarEstadoBackend()"
-          [disabled]="!userId.trim() || cargando">
-          <ion-icon name="globe-outline" class="icon-query"></ion-icon>
-          <span>Consultar Estado en PostgreSQL (:3000)</span>
-        </button>
+          <button
+            type="button"
+            class="secondary-action-btn btn-backend-http"
+            (click)="consultarEstadoBackend()"
+            [disabled]="!userId.trim() || cargando"
+          >
+            <ion-icon name="globe-outline" class="icon-query"></ion-icon>
+            <span>Consultar estado del perfil</span>
+          </button>
 
-        <button
-          type="button"
-          class="secondary-action-btn btn-enrolar-db"
-          (click)="enrolarEnBackend()"
-          [disabled]="!userId.trim() || cargando">
-          <ion-icon name="finger-print-outline" class="icon-query"></ion-icon>
-          <span>Enrolar Rostro en PostgreSQL (REGISTRADO)</span>
-        </button>
+          <button
+            type="button"
+            class="secondary-action-btn btn-enrolar-db"
+            (click)="enrolarEnBackend()"
+            [disabled]="!userId.trim() || cargando"
+          >
+            <ion-icon name="finger-print-outline" class="icon-query"></ion-icon>
+            <span>Registrar rostro en mi perfil</span>
+          </button>
 
-        <button
-          type="button"
-          class="secondary-action-btn btn-verificar-db"
-          (click)="simularVerificacionBackend()"
-          [disabled]="!userId.trim() || cargando">
-          <ion-icon name="shield-checkmark-outline" class="icon-query"></ion-icon>
-          <span>Verificar Rostro en PostgreSQL (VERIFICADO)</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            class="secondary-action-btn btn-verificar-db"
+            (click)="simularVerificacionBackend()"
+            [disabled]="!userId.trim() || cargando"
+          >
+            <ion-icon name="shield-checkmark-outline" class="icon-query"></ion-icon>
+            <span>Actualizar estado de prueba</span>
+          </button>
+        </div>
+      </details>
 
       <!-- Indicador de Carga -->
       <div *ngIf="cargando" class="loading-card">
         <ion-spinner name="crescent" color="primary" class="loading-spinner"></ion-spinner>
         <div class="loading-text">
-          <strong>Comunicando con AWS</strong>
+          <strong>Estamos procesando tu solicitud</strong>
           <span>{{ textoCarga }}</span>
         </div>
       </div>
@@ -449,7 +485,8 @@
         <div class="result-header">
           <div class="result-icon-box">
             <ion-icon
-              [name]="resultado.tipo === 'success' ? 'checkmark-circle' : resultado.tipo === 'danger' ? 'alert-circle' : 'sparkles-outline'">
+              [name]="resultado.tipo === 'success' ? 'checkmark-circle' : resultado.tipo === 'danger' ? 'alert-circle' : 'sparkles-outline'"
+            >
             </ion-icon>
           </div>
           <div class="result-title-box">
@@ -470,7 +507,6 @@
         </div>
       </div>
     </ng-container>
-
   </div>
 
   <!-- El detector real transmite el video a Amazon Rekognition -->
@@ -479,7 +515,7 @@
       <div class="liveness-header-info">
         <ion-icon name="shield-checkmark-outline"></ion-icon>
         <div>
-          <strong>Prueba de Vida (Liveness)</strong>
+          <strong>Verificación de identidad</strong>
           <span class="session-badge">Session: {{ sessionId }}</span>
         </div>
       </div>

@@ -1,16 +1,10 @@
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Component, ViewChild } from '@angular/core';
-import type { ElementRef, OnDestroy, OnInit } from '@angular/core';
+import type { ElementRef, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
-import {
-  IonHeader,
-  IonToolbar,
-  IonContent,
-  IonInput,
-  IonSpinner,
-  IonIcon
-} from '@ionic/angular';
+import { IonHeader, IonToolbar, IonContent, IonInput, IonSpinner, IonIcon } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
   scanOutline,
@@ -37,7 +31,7 @@ import {
   checkmarkCircleOutline,
   mailOutline,
   calendarOutline,
-  callOutline
+  callOutline,
 } from 'ionicons/icons';
 
 import { configureFaceLiveness, mountFaceLivenessWidget } from '../services/face-liveness-widget';
@@ -56,28 +50,21 @@ interface BiometriaResultado {
   selector: 'app-home',
   templateUrl: 'home.page.html',
   styleUrls: ['home.page.scss'],
-  imports: [
-    CommonModule,
-    FormsModule,
-    IonHeader,
-    IonToolbar,
-    IonContent,
-    IonInput,
-    IonSpinner,
-    IonIcon
-  ],
+  imports: [CommonModule, FormsModule, IonHeader, IonToolbar, IonContent, IonInput, IonSpinner, IonIcon],
 })
-export class HomePage implements OnInit, OnDestroy {
+export class HomePage implements OnDestroy {
   @ViewChild('livenessMount') livenessMount?: ElementRef<HTMLDivElement>;
 
   // Pestañas / Vistas: 'biometria' | 'perfil' | 'crear' (Sin Login)
   vistaActual: 'biometria' | 'perfil' | 'crear' = 'biometria';
 
   // 1. Estado de "Mi Perfil"
-  perfilIdInput: string = 'joel';
+  perfilIdInput: string = '';
   perfilData: UserProfile | null = null;
   perfilCargando: boolean = false;
   perfilError: string = '';
+  perfilErrorTecnico: unknown = null;
+  perfilDetallesErrorVisibles: boolean = false;
   perfilMsg: string = '';
   subiendoFotoPerfil: boolean = false;
 
@@ -97,10 +84,12 @@ export class HomePage implements OnInit, OnDestroy {
   crearFotoPreview: string | null = null;
   crearCargando: boolean = false;
   crearError: string = '';
+  crearErrorTecnico: unknown = null;
+  crearDetallesErrorVisibles: boolean = false;
   crearMsg: string = '';
 
   // 3. Estado de "Biometría Face Liveness"
-  userId: string = 'joel';
+  userId: string = '';
   fotoBase64: string | null = null;
   cargando: boolean = false;
   textoCarga: string = '';
@@ -117,7 +106,7 @@ export class HomePage implements OnInit, OnDestroy {
   constructor(
     private faceService: FaceRecognitionService,
     private profileService: ProfileService,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
   ) {
     addIcons({
       scanOutline,
@@ -144,13 +133,8 @@ export class HomePage implements OnInit, OnDestroy {
       checkmarkCircleOutline,
       mailOutline,
       calendarOutline,
-      callOutline
+      callOutline,
     });
-  }
-
-  ngOnInit() {
-    // Cargar perfil por defecto 'joel' al arrancar
-    this.cargarPerfil('joel');
   }
 
   cambiarVista(vista: 'biometria' | 'perfil' | 'crear') {
@@ -159,7 +143,7 @@ export class HomePage implements OnInit, OnDestroy {
     this.perfilMsg = '';
     this.crearMsg = '';
     if (vista === 'perfil' && !this.perfilData) {
-      this.cargarPerfil(this.userId || 'joel');
+      this.cargarPerfil(this.userId);
     }
     this.cdr.detectChanges();
   }
@@ -193,7 +177,10 @@ export class HomePage implements OnInit, OnDestroy {
     try {
       this.perfilCargando = true;
       this.perfilError = '';
+      this.perfilErrorTecnico = null;
+      this.perfilDetallesErrorVisibles = false;
       this.perfilMsg = '';
+      this.perfilData = null;
       this.cdr.detectChanges();
 
       const user = await this.profileService.getUser(id);
@@ -203,9 +190,14 @@ export class HomePage implements OnInit, OnDestroy {
       this.perfilData = user;
       this.perfilIdInput = user.usuario || String(user.id || '');
       this.userId = user.usuario || String(user.id || '');
-      this.perfilMsg = `Perfil de "${user.nombre} ${user.apellido}" cargado desde PostgreSQL.`;
-    } catch (err: any) {
-      this.perfilError = err?.message || `No se pudo encontrar el usuario "${id}" en el backend.`;
+      this.perfilMsg = `Perfil de "${user.nombre} ${user.apellido}" cargado correctamente.`;
+    } catch (err: unknown) {
+      this.perfilErrorTecnico = err;
+      this.perfilError = this.mensajeErrorAmigable(
+        err,
+        `No encontramos el perfil "${id}". Revisa que el nombre de usuario esté bien escrito o crea un perfil nuevo.`,
+        'No pudimos cargar el perfil. Inténtalo de nuevo.',
+      );
     } finally {
       this.perfilCargando = false;
       this.cdr.detectChanges();
@@ -218,6 +210,9 @@ export class HomePage implements OnInit, OnDestroy {
 
     try {
       this.subiendoFotoPerfil = true;
+      this.perfilError = '';
+      this.perfilErrorTecnico = null;
+      this.perfilDetallesErrorVisibles = false;
       this.perfilMsg = 'Abriendo cámara o galería...';
       this.cdr.detectChanges();
 
@@ -231,21 +226,26 @@ export class HomePage implements OnInit, OnDestroy {
 
       if (!photo.dataUrl) throw new Error('No se obtuvo imagen');
 
-      this.perfilMsg = 'Comprimiendo imagen a 600px (calidad 70%)...';
+      this.perfilMsg = 'Preparando la foto...';
       this.cdr.detectChanges();
       const compressed = await this.profileService.compressDataUrl(photo.dataUrl, 600, 0.7);
 
-      this.perfilMsg = 'Guardando foto en PostgreSQL (POST /api/users/:id/foto)...';
+      this.perfilMsg = 'Guardando la foto del perfil...';
       this.cdr.detectChanges();
       const savedPhoto = await this.profileService.uploadUserPhoto(targetId, compressed);
 
       if (this.perfilData) {
         this.perfilData = { ...this.perfilData, foto: this.formatFoto(savedPhoto) || compressed };
       }
-      this.perfilMsg = '✅ Foto actualizada correctamente en la base de datos PostgreSQL.';
-    } catch (err: any) {
-      if (err?.message !== 'User cancelled photos app') {
-        this.perfilError = err?.message || 'Error al actualizar la foto';
+      this.perfilMsg = 'Foto de perfil actualizada correctamente.';
+    } catch (err: unknown) {
+      if (!(err instanceof Error) || err.message !== 'User cancelled photos app') {
+        this.perfilErrorTecnico = err;
+        this.perfilError = this.mensajeErrorAmigable(
+          err,
+          'No encontramos este perfil para actualizar la foto. Vuelve a cargarlo e inténtalo otra vez.',
+          'No pudimos actualizar la foto. Inténtalo de nuevo.',
+        );
       }
     } finally {
       this.subiendoFotoPerfil = false;
@@ -281,13 +281,18 @@ export class HomePage implements OnInit, OnDestroy {
       this.crearFotoPreview = compressed;
       this.nuevoUsuario.foto = compressed;
       this.cdr.detectChanges();
-    } catch (err: any) {
+    } catch {
       // Cancelado
     }
   }
 
   async guardarNuevoPerfil() {
-    if (!this.nuevoUsuario.nombre.trim() || !this.nuevoUsuario.apellido.trim() || !this.nuevoUsuario.usuario.trim() || !this.nuevoUsuario.email.trim()) {
+    if (
+      !this.nuevoUsuario.nombre.trim() ||
+      !this.nuevoUsuario.apellido.trim() ||
+      !this.nuevoUsuario.usuario.trim() ||
+      !this.nuevoUsuario.email.trim()
+    ) {
       this.crearError = 'Por favor completa al menos Nombre, Apellido, Usuario y Email.';
       return;
     }
@@ -295,6 +300,8 @@ export class HomePage implements OnInit, OnDestroy {
     try {
       this.crearCargando = true;
       this.crearError = '';
+      this.crearErrorTecnico = null;
+      this.crearDetallesErrorVisibles = false;
       this.crearMsg = '';
       this.cdr.detectChanges();
 
@@ -303,15 +310,19 @@ export class HomePage implements OnInit, OnDestroy {
       this.userId = creado.usuario || this.nuevoUsuario.usuario;
       this.perfilIdInput = this.userId;
 
-      this.crearMsg = `¡Usuario "${creado.usuario || this.nuevoUsuario.usuario}" creado exitosamente en PostgreSQL!`;
+      this.crearMsg = `¡Perfil "${creado.usuario || this.nuevoUsuario.usuario}" creado correctamente!`;
 
       // Limpiar formulario y cambiar a vista de Perfil
       setTimeout(() => {
         this.cambiarVista('perfil');
       }, 1200);
-
-    } catch (err: any) {
-      this.crearError = err?.message || 'Error al guardar el nuevo usuario en el backend.';
+    } catch (err: unknown) {
+      this.crearErrorTecnico = err;
+      this.crearError = this.mensajeErrorAmigable(
+        err,
+        'No pudimos completar el registro porque el servicio no está disponible. Inténtalo más tarde.',
+        'No pudimos crear el perfil. Revisa los datos e inténtalo de nuevo.',
+      );
     } finally {
       this.crearCargando = false;
       this.cdr.detectChanges();
@@ -334,8 +345,8 @@ export class HomePage implements OnInit, OnDestroy {
       setTimeout(() => {
         if (this.cargando) {
           this.cargando = false;
-          this.procesarError('Tiempo de Espera Superado', {
-            message: 'El servidor AWS superó los 30 segundos de espera (Cold Start / Latencia de red). La aplicación se desbloqueó automáticamente.'
+          this.procesarError('La solicitud está tardando', {
+            message: 'La solicitud superó el tiempo de espera. La pantalla está lista para volver a intentarlo.',
           });
           this.cdr.detectChanges();
         }
@@ -350,8 +361,8 @@ export class HomePage implements OnInit, OnDestroy {
     if (!this.userId.trim()) {
       this.resultado = {
         tipo: 'warning',
-        titulo: 'ID Requerido',
-        mensaje: 'Por favor introduce un ID de usuario antes de iniciar la prueba de vida.'
+        titulo: 'Escribe tu nombre de usuario',
+        mensaje: 'Necesitamos tu nombre de usuario para iniciar la verificación facial.',
       };
       this.cdr.detectChanges();
       return;
@@ -363,7 +374,7 @@ export class HomePage implements OnInit, OnDestroy {
 
     try {
       configureFaceLiveness();
-      this.setCargando(true, 'Generando sesión de Face Liveness en AWS...');
+      this.setCargando(true, 'Preparando la verificación facial...');
       const res = await this.faceService.crearSesionLivenessBackend();
       this.sessionId = res.sessionId;
       this.modoLiveness = modo;
@@ -373,10 +384,9 @@ export class HomePage implements OnInit, OnDestroy {
       this.cdr.detectChanges();
 
       setTimeout(() => this.montarWidgetLiveness(), 0);
-
     } catch (error: unknown) {
       this.setCargando(false);
-      this.procesarError('No se pudo iniciar Face Liveness', error);
+      this.procesarError('No se pudo iniciar la verificación facial', error);
     }
   }
 
@@ -411,7 +421,7 @@ export class HomePage implements OnInit, OnDestroy {
     this.sessionId = null;
     this.livenessFinalizando = false;
     this.setCargando(false);
-    this.procesarError('Error en prueba de vida', error);
+    this.procesarError('No se pudo completar la verificación facial', error);
     this.cdr.detectChanges();
   }
 
@@ -432,9 +442,7 @@ export class HomePage implements OnInit, OnDestroy {
 
     this.setCargando(
       true,
-      this.modoLiveness === 'registro'
-        ? `Registrando en AWS (Session: ${currentSessionId})...`
-        : `Verificando identidad contra la foto del perfil (Session: ${currentSessionId})...`
+      this.modoLiveness === 'registro' ? 'Guardando tu rostro...' : 'Comparando tu rostro con el perfil...',
     );
 
     try {
@@ -445,26 +453,27 @@ export class HomePage implements OnInit, OnDestroy {
         if (ok) {
           this.resultado = {
             tipo: 'success',
-            titulo: 'Registro con Liveness Exitoso',
-            mensaje: `Usuario "${this.userId}" enrolado correctamente en AWS Rekognition (Face ID: ${res.faceId}).`,
-            detalles: res
+            titulo: 'Rostro registrado',
+            mensaje: `El rostro de "${this.userId}" se registró correctamente.`,
+            detalles: res,
           };
           try {
             await this.faceService.registrarIndexacionBackend(this.userId.trim(), res.faceId);
           } catch (backendError) {
             this.resultado = {
               tipo: 'warning',
-              titulo: 'Registro AWS completado; PostgreSQL no sincronizado',
-              mensaje: 'El rostro se registró en AWS, pero no se pudo actualizar su estado en PostgreSQL.',
-              detalles: { aws: res, backendError }
+              titulo: 'Rostro registrado; perfil sin actualizar',
+              mensaje:
+                'El rostro se registró, pero no se pudo actualizar el estado del perfil. Inténtalo de nuevo más tarde.',
+              detalles: { aws: res, backendError },
             };
           }
         } else {
           this.resultado = {
             tipo: 'warning',
-            titulo: 'Registro Liveness No Aprobado',
-            mensaje: res?.mensaje || 'AWS no confirmó el registro del rostro. Revisa el resultado técnico antes de volver a intentarlo.',
-            detalles: res
+            titulo: 'No se pudo registrar el rostro',
+            mensaje: 'No pudimos completar el registro. Sigue las instrucciones de cámara e inténtalo de nuevo.',
+            detalles: res,
           };
         }
       } else {
@@ -474,33 +483,34 @@ export class HomePage implements OnInit, OnDestroy {
           const similarity = typeof res?.similarity === 'number' ? res.similarity : undefined;
           this.resultado = {
             tipo: 'success',
-            titulo: 'Verificación Aprobada',
-            mensaje: `Identidad confirmada contra la foto de perfil guardada en PostgreSQL para "${this.userId}".${similarity !== undefined ? ` Similitud: ${similarity.toFixed(1)}%.` : ''}`,
-            detalles: res
+            titulo: 'Identidad confirmada',
+            mensaje: `Confirmamos que "${this.userId}" coincide con el rostro de su perfil.${similarity !== undefined ? ` Coincidencia: ${similarity.toFixed(1)}%.` : ''}`,
+            detalles: res,
           };
           try {
             await this.faceService.registrarVerificacionBackend(this.userId.trim(), true, similarity);
           } catch (backendError) {
             this.resultado = {
               tipo: 'warning',
-              titulo: 'Verificación AWS aprobada; PostgreSQL no sincronizado',
-              mensaje: 'AWS confirmó la identidad, pero no se pudo actualizar el estado de verificación en PostgreSQL.',
-              detalles: { aws: res, backendError }
+              titulo: 'Identidad confirmada; perfil sin actualizar',
+              mensaje:
+                'Tu identidad fue confirmada, pero no se pudo actualizar el estado del perfil. Inténtalo de nuevo más tarde.',
+              detalles: { aws: res, backendError },
             };
           }
         } else {
           this.resultado = {
             tipo: 'warning',
-            titulo: 'Verificación Fallida',
-            mensaje: res?.mensaje || `El rostro verificado no coincide con la foto de perfil de "${this.userId}".`,
-            detalles: res
+            titulo: 'No pudimos confirmar tu identidad',
+            mensaje: `El rostro no coincide con el perfil de "${this.userId}". Asegúrate de tener buena iluminación e inténtalo de nuevo.`,
+            detalles: res,
           };
         }
       }
     } catch (err: any) {
       this.procesarError(
-        this.modoLiveness === 'registro' ? 'Error en Registro con Liveness' : 'Error en Verificación con Liveness',
-        err
+        this.modoLiveness === 'registro' ? 'No se pudo registrar el rostro' : 'No se pudo verificar la identidad',
+        err,
       );
     } finally {
       this.setCargando(false);
@@ -517,7 +527,7 @@ export class HomePage implements OnInit, OnDestroy {
     this.resultado = {
       tipo: 'info',
       titulo: 'Prueba Cancelada',
-      mensaje: 'La sesión de prueba de vida fue cancelada por el usuario.'
+      mensaje: 'La sesión de prueba de vida fue cancelada por el usuario.',
     };
     this.cdr.detectChanges();
   }
@@ -536,7 +546,7 @@ export class HomePage implements OnInit, OnDestroy {
         this.resultado = {
           tipo: 'info',
           titulo: 'Rostro Capturado',
-          mensaje: 'Fotografía lista. Puedes usar los botones de Liveness para procesar.'
+          mensaje: 'Fotografía lista. Puedes usar los botones de Liveness para procesar.',
         };
       }
     } catch (error) {
@@ -547,19 +557,19 @@ export class HomePage implements OnInit, OnDestroy {
 
   async consultarEstado() {
     if (!this.userId.trim()) return;
-    this.setCargando(true, `Consultando estado en AWS para "${this.userId}"...`);
+    this.setCargando(true, 'Consultando el estado de tu verificación...');
     this.resultado = null;
 
     try {
       const res = await this.faceService.consultarEstado(this.userId.trim());
       this.resultado = {
         tipo: 'info',
-        titulo: 'Estado en AWS Lambda',
-        mensaje: `Datos biométricos recuperados para "${this.userId}".`,
-        detalles: res
+        titulo: 'Estado de verificación',
+        mensaje: `Recuperamos el estado de verificación de "${this.userId}".`,
+        detalles: res,
       };
     } catch (err: any) {
-      this.procesarError('Error en Consulta AWS', err);
+      this.procesarError('No se pudo consultar la verificación', err);
     } finally {
       this.setCargando(false);
     }
@@ -567,19 +577,19 @@ export class HomePage implements OnInit, OnDestroy {
 
   async consultarEstadoBackend() {
     if (!this.userId.trim()) return;
-    this.setCargando(true, `Consultando API Backend en http://api.aplicacionesweb2026.com:3000...`);
+    this.setCargando(true, 'Consultando el estado del perfil...');
     this.resultado = null;
 
     try {
       const res = await this.faceService.consultarEstadoBackend(this.userId.trim());
       this.resultado = {
         tipo: 'success',
-        titulo: 'Estado en API Backend (HTTP :3000)',
-        mensaje: `Respuesta recibida desde api.aplicacionesweb2026.com:3000 para "${this.userId}".`,
-        detalles: res
+        titulo: 'Estado del perfil',
+        mensaje: `Recibimos el estado del perfil de "${this.userId}".`,
+        detalles: res,
       };
     } catch (err: any) {
-      this.procesarError('Error en API Backend HTTP', err);
+      this.procesarError('No se pudo consultar el perfil', err);
     } finally {
       this.setCargando(false);
     }
@@ -587,22 +597,22 @@ export class HomePage implements OnInit, OnDestroy {
 
   async enrolarEnBackend() {
     if (!this.userId.trim()) return;
-    this.setCargando(true, `Enrolando biométricamente a "${this.userId}" en PostgreSQL...`);
+    this.setCargando(true, `Registrando el rostro de "${this.userId}"...`);
     this.resultado = null;
 
     try {
       const res = await this.faceService.registrarIndexacionBackend(this.userId.trim());
       this.resultado = {
         tipo: 'success',
-        titulo: 'Usuario Enrolado en Base de Datos',
-        mensaje: `Usuario "${this.userId}" registrado con éxito en PostgreSQL. Estado biométrico: REGISTRADO.`,
-        detalles: res
+        titulo: 'Rostro registrado',
+        mensaje: `El rostro de "${this.userId}" se registró correctamente.`,
+        detalles: res,
       };
       if (this.perfilData && (this.perfilData.usuario === this.userId || String(this.perfilData.id) === this.userId)) {
         this.perfilData.estado_biometria = 'REGISTRADO';
       }
     } catch (err: any) {
-      this.procesarError('Error al enrolar en backend', err);
+      this.procesarError('No se pudo registrar el rostro', err);
     } finally {
       this.setCargando(false);
     }
@@ -610,44 +620,80 @@ export class HomePage implements OnInit, OnDestroy {
 
   async simularVerificacionBackend() {
     if (!this.userId.trim()) return;
-    this.setCargando(true, `Verificando biométricamente a "${this.userId}"...`);
+    this.setCargando(true, `Actualizando el estado de "${this.userId}"...`);
     this.resultado = null;
 
     try {
       const res = await this.faceService.registrarVerificacionBackend(this.userId.trim(), true, 97.4);
       this.resultado = {
         tipo: 'success',
-        titulo: 'Verificación Biométrica Aprobada',
-        mensaje: `Identidad verificada exitosamente para "${this.userId}". Similitud: 97.4%. Estado en PostgreSQL: VERIFICADO.`,
-        detalles: res
+        titulo: 'Identidad verificada',
+        mensaje: `La identidad de "${this.userId}" se verificó correctamente.`,
+        detalles: res,
       };
       if (this.perfilData && (this.perfilData.usuario === this.userId || String(this.perfilData.id) === this.userId)) {
         this.perfilData.estado_biometria = 'VERIFICADO';
       }
     } catch (err: any) {
-      this.procesarError('Error al verificar en backend', err);
+      this.procesarError('No se pudo actualizar la verificación', err);
     } finally {
       this.setCargando(false);
     }
   }
 
-  private procesarError(tituloDefault: string, err: any) {
-    let titulo = tituloDefault;
-    let mensaje = err?.error?.message || err?.message || 'Error de comunicación con el servicio.';
+  private mensajeErrorAmigable(err: unknown, mensaje404: string, mensajeGenerico: string): string {
+    if (err instanceof HttpErrorResponse) {
+      if (err.status === 404) return mensaje404;
+      if (err.status === 0) {
+        return 'No pudimos conectar con el servicio. Revisa tu conexión a internet e inténtalo de nuevo.';
+      }
+      if (err.status === 400 || err.status === 422) {
+        return 'Algunos datos no son válidos. Revísalos e inténtalo de nuevo.';
+      }
+      if (err.status === 409) {
+        return 'Ya existe un perfil con alguno de esos datos. Revisa el usuario y el correo electrónico.';
+      }
+      if (err.status >= 500) {
+        return 'El servicio tuvo un problema temporal. Espera un momento e inténtalo de nuevo.';
+      }
+    }
 
-    if (err?.name === 'TimeoutError' || err?.message?.includes('Timeout')) {
-      titulo = 'Tiempo de Espera Agotado';
-      mensaje = 'La Lambda de AWS tardó más de 7 segundos en responder. El sistema se desbloqueó para que puedas volver a intentar.';
-    } else if (err?.status === 0) {
-      titulo = 'Error de Conexión / CORS (AWS)';
-      mensaje = 'No se pudo conectar con la Function URL (Status 0). Verifica que la Lambda tenga CORS habilitado en AWS (Allow-Origin: *).';
+    if (err instanceof Error && (err.name === 'TimeoutError' || err.message.includes('Timeout'))) {
+      return 'La solicitud está tardando más de lo esperado. Comprueba tu conexión e inténtalo de nuevo.';
+    }
+
+    return mensajeGenerico;
+  }
+
+  private procesarError(tituloDefault: string, err: unknown) {
+    let titulo = tituloDefault;
+    let mensaje =
+      'No pudimos completar la solicitud. Inténtalo de nuevo y, si el problema continúa, consulta los detalles técnicos.';
+
+    if (err instanceof HttpErrorResponse && err.status === 404) {
+      titulo = 'No encontramos la información';
+      mensaje =
+        'No encontramos la información solicitada. Comprueba el nombre de usuario; si aún no has registrado tu rostro, hazlo primero.';
+    } else if (err instanceof HttpErrorResponse && err.status === 0) {
+      titulo = 'No pudimos conectar';
+      mensaje =
+        'Revisa tu conexión a internet e inténtalo de nuevo. Si tienes conexión, puede que el servicio no esté disponible temporalmente.';
+    } else if (err instanceof HttpErrorResponse && err.status >= 500) {
+      titulo = 'Problema temporal del servicio';
+      mensaje = 'El servicio no pudo completar la solicitud. Espera un momento y vuelve a intentarlo.';
+    } else if (err instanceof HttpErrorResponse && (err.status === 400 || err.status === 422)) {
+      titulo = 'Revisa los datos';
+      mensaje = 'No pudimos procesar la solicitud. Comprueba el nombre de usuario e inténtalo de nuevo.';
+    } else if (err instanceof Error && (err.name === 'TimeoutError' || err.message.includes('Timeout'))) {
+      titulo = 'La solicitud está tardando';
+      mensaje = 'El servicio está tardando más de lo esperado. Comprueba tu conexión e inténtalo de nuevo.';
     }
 
     this.resultado = {
       tipo: 'danger',
       titulo,
       mensaje,
-      detalles: err
+      detalles: err,
     };
     this.cdr.detectChanges();
   }

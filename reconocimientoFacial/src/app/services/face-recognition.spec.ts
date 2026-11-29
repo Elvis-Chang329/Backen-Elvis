@@ -11,11 +11,7 @@ describe('FaceRecognition', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [
-        FaceRecognition,
-        provideHttpClient(),
-        provideHttpClientTesting(),
-      ],
+      providers: [FaceRecognition, provideHttpClient(), provideHttpClientTesting()],
     });
     service = TestBed.inject(FaceRecognition);
     httpTestingController = TestBed.inject(HttpTestingController);
@@ -29,7 +25,7 @@ describe('FaceRecognition', () => {
     const result = service.crearSesionLivenessBackend();
 
     const request = httpTestingController.expectOne(
-      'http://api.aplicacionesweb2026.com:3000/api/liveness/create-session'
+      'http://api.aplicacionesweb2026.com:3000/api/liveness/create-session',
     );
     expect(request.request.method).toBe('POST');
     request.flush({ sessionId: 'session-123' });
@@ -42,14 +38,28 @@ describe('FaceRecognition', () => {
     const response = { ok: true, matched: true, livenessOk: true, similarity: 98 };
     const result = service.verificarConLiveness('joel', 'session-123');
 
-    const request = httpTestingController.expectOne(
-      'http://api.aplicacionesweb2026.com:3000/api/liveness/verify'
-    );
+    const request = httpTestingController.expectOne('http://api.aplicacionesweb2026.com:3000/api/liveness/verify');
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({ userId: 'joel', sessionId: 'session-123' });
     request.flush(response);
 
     await expect(result).resolves.toEqual(response);
+    httpTestingController.verify();
+  });
+
+  it('preserves a 404 from the fallback status request', async () => {
+    const result = service.consultarEstado('desconocido');
+
+    httpTestingController
+      .expectOne('https://5chbngaiyxbdgwka72os6nneoa0pslmx.lambda-url.us-east-1.on.aws/')
+      .flush({}, { status: 500, statusText: 'Server Error' });
+
+    await Promise.resolve();
+    httpTestingController
+      .expectOne('http://api.aplicacionesweb2026.com:3000/api/biometria/status/desconocido')
+      .flush({ message: 'Not Found' }, { status: 404, statusText: 'Not Found' });
+
+    await expect(result).rejects.toMatchObject({ status: 404 });
     httpTestingController.verify();
   });
 });

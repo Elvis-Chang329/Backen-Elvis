@@ -8,12 +8,9 @@ import { timeout } from 'rxjs/operators';
 })
 export class FaceRecognitionService {
   // URLs de AWS Lambda Function URLs
-  private readonly registroUrl =
-    'https://mfu55zgo4p25nm3jvw4gnz2pti0foier.lambda-url.us-east-1.on.aws';
-  private readonly verificarUrl =
-    'https://sqryezg45q77s377tja62lkis40meqtf.lambda-url.us-east-1.on.aws';
-  private readonly estadoUrl =
-    'https://5chbngaiyxbdgwka72os6nneoa0pslmx.lambda-url.us-east-1.on.aws';
+  private readonly registroUrl = 'https://mfu55zgo4p25nm3jvw4gnz2pti0foier.lambda-url.us-east-1.on.aws';
+  private readonly verificarUrl = 'https://sqryezg45q77s377tja62lkis40meqtf.lambda-url.us-east-1.on.aws';
+  private readonly estadoUrl = 'https://5chbngaiyxbdgwka72os6nneoa0pslmx.lambda-url.us-east-1.on.aws';
 
   // API Backend HTTP (EC2 / Docker en puerto 3000)
   private readonly backendApiUrl = 'http://api.aplicacionesweb2026.com:3000';
@@ -29,11 +26,8 @@ export class FaceRecognitionService {
   async crearSesionLivenessBackend(): Promise<{ ok: boolean; sessionId: string }> {
     const response = await firstValueFrom(
       this.http
-        .post<{ sessionId?: string; SessionId?: string }>(
-          `${this.backendApiUrl}/api/liveness/create-session`,
-          {}
-        )
-        .pipe(timeout(this.TIMEOUT_MS))
+        .post<{ sessionId?: string; SessionId?: string }>(`${this.backendApiUrl}/api/liveness/create-session`, {})
+        .pipe(timeout(this.TIMEOUT_MS)),
     );
 
     const sessionId = response?.sessionId || response?.SessionId;
@@ -55,7 +49,7 @@ export class FaceRecognitionService {
           userId,
           sessionId,
         })
-        .pipe(timeout(this.TIMEOUT_MS))
+        .pipe(timeout(this.TIMEOUT_MS)),
     );
   }
 
@@ -69,7 +63,7 @@ export class FaceRecognitionService {
           userId,
           sessionId,
         })
-        .pipe(timeout(this.TIMEOUT_MS))
+        .pipe(timeout(this.TIMEOUT_MS)),
     );
   }
 
@@ -84,7 +78,7 @@ export class FaceRecognitionService {
           userId,
           imageBase64,
         })
-        .pipe(timeout(this.TIMEOUT_MS))
+        .pipe(timeout(this.TIMEOUT_MS)),
     );
   }
 
@@ -99,7 +93,7 @@ export class FaceRecognitionService {
           userId,
           imageBase64,
         })
-        .pipe(timeout(this.TIMEOUT_MS))
+        .pipe(timeout(this.TIMEOUT_MS)),
     );
   }
 
@@ -109,27 +103,14 @@ export class FaceRecognitionService {
   async consultarEstado(userId: string): Promise<any> {
     const url = `${this.estadoUrl.replace(/\/+$/, '')}/`;
     try {
-      return await firstValueFrom(
-        this.http
-          .post<any>(url, { userId })
-          .pipe(timeout(this.TIMEOUT_MS))
-      );
+      return await firstValueFrom(this.http.post<any>(url, { userId }).pipe(timeout(this.TIMEOUT_MS)));
     } catch (err: any) {
       console.warn('Lambda estado falló o status 0. Intentando backend HTTP alternativo...', err);
-      try {
-        const resBackend = await this.consultarEstadoBackend(userId);
-        return {
-          ...resBackend,
-          fuente: 'Servidor Backend HTTP (api.aplicacionesweb2026.com:3000)'
-        };
-      } catch (errBackend) {
-        if (err?.status === 0) {
-          throw new Error(
-            'Error de conexión (Status 0): El dispositivo no pudo conectar con AWS Lambda. Verifica que tu teléfono tenga internet y que la Function URL tenga Auth: NONE y CORS permitido en AWS.'
-          );
-        }
-        throw (err?.error || err?.message ? new Error(err?.error?.message || err?.message) : err);
-      }
+      const resBackend = await this.consultarEstadoBackend(userId);
+      return {
+        ...resBackend,
+        fuente: 'Servidor Backend HTTP (api.aplicacionesweb2026.com:3000)',
+      };
     }
   }
 
@@ -139,12 +120,8 @@ export class FaceRecognitionService {
   consultarEstadoBackend(userId: string): Promise<any> {
     return firstValueFrom(
       this.http
-        .get<any>(
-          `${this.backendApiUrl}/api/biometria/status/${encodeURIComponent(
-            userId
-          )}`
-        )
-        .pipe(timeout(this.TIMEOUT_MS))
+        .get<any>(`${this.backendApiUrl}/api/biometria/status/${encodeURIComponent(userId)}`)
+        .pipe(timeout(this.TIMEOUT_MS)),
     );
   }
 
@@ -160,7 +137,7 @@ export class FaceRecognitionService {
           s3Key: s3Key || `faces/${userId}.jpg`,
           estado: 'REGISTRADO',
         })
-        .pipe(timeout(this.TIMEOUT_MS))
+        .pipe(timeout(this.TIMEOUT_MS)),
     );
   }
 
@@ -176,7 +153,7 @@ export class FaceRecognitionService {
           ...(confidence !== undefined ? { confidence } : {}),
           estado: matched ? 'VERIFICADO' : 'NO_COINCIDE',
         })
-        .pipe(timeout(this.TIMEOUT_MS))
+        .pipe(timeout(this.TIMEOUT_MS)),
     );
   }
 }

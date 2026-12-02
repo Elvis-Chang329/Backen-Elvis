@@ -20,10 +20,21 @@ dotenv.config();
 const app = express();
 
 // Configuración de CORS para navegadores, Android y Lambdas
-const corsOrigins = process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(s => s.trim()) : '*';
+const corsOrigins = process.env.CORS_ORIGIN
+    ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
+    : [];
+const corsOrigin = (
+    origin: string | undefined,
+    callback: (error: Error | null, allow?: boolean | string) => void
+): void => {
+    callback(
+        null,
+        !origin || corsOrigins.length === 0 || corsOrigins.includes('*') || corsOrigins.includes(origin)
+    );
+};
 
 app.use(cors({
-    origin: corsOrigins === '*' ? '*' : corsOrigins,
+    origin: corsOrigin,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'x-api-key'],
     credentials: true,

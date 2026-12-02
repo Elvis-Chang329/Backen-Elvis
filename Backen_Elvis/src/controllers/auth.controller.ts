@@ -70,6 +70,7 @@ export const register = async (req: Request, res: Response) => {
         });
 
         const userResponse = newUser.toJSON() as any;
+        delete userResponse.contrasena;
         userResponse.hasFoto = Boolean(userResponse.foto && String(userResponse.foto).trim().length > 0);
 
         return sendResponse(res, 201, true, 'Usuario registrado exitosamente', userResponse);
@@ -81,8 +82,6 @@ export const register = async (req: Request, res: Response) => {
 
 export const login = async (req: Request, res: Response) => {
     try {
-        console.log('[LOGIN] Body recibido:', JSON.stringify(req.body));
-
         // Acepta usuario, email o username
         const userIdentifier = req.body.usuario || req.body.email || req.body.username;
         // Acepta contrasena, contraseña o password
@@ -106,16 +105,12 @@ export const login = async (req: Request, res: Response) => {
         });
 
         if (!user) {
-            console.log(`[LOGIN] Usuario "${cleanUser}" no encontrado en BD.`);
             return sendResponse(res, 404, false, 'Usuario o correo no encontrado', null, 'USER_NOT_FOUND');
         }
 
         const rawDbPass = user.getDataValue('contrasena') ?? user.contrasena ?? (user as any).dataValues?.contrasena;
         const passwordDB = String(rawDbPass).trim();
         const passwordInput = cleanPass;
-
-        console.log(`[LOGIN] Usuario encontrado: "${user.usuario}" (ID: ${user.id})`);
-        console.log(`[LOGIN] Comparando passInput="${passwordInput}" con passDB="${passwordDB}"`);
 
         // 1. Comparación directa en texto plano
         let isMatch = (passwordDB === passwordInput);
@@ -134,8 +129,8 @@ export const login = async (req: Request, res: Response) => {
             return sendResponse(res, 401, false, 'Contraseña incorrecta', null, 'INVALID_PASSWORD');
         }
 
-        console.log(`[LOGIN] Login exitoso para el usuario: "${user.usuario}"`);
         const userResponse: any = user.get({ plain: true }) || user.toJSON();
+        delete userResponse.contrasena;
         userResponse.hasFoto = Boolean(userResponse.foto && String(userResponse.foto).trim().length > 0);
 
         return sendResponse(res, 200, true, 'Login exitoso', userResponse);

@@ -12,6 +12,9 @@ export interface UserAttributes {
     fechaNacimiento: string;
     telefono: string;
     rol: string; // 'censista' o 'administrador'
+    cargo?: string | null;
+    zonaAsignada?: string | null;
+    carneUltimos4?: string | null;
     foto?: string | null;
     faceId?: string | null;
     s3Key?: string | null;
@@ -38,6 +41,9 @@ class User extends Model<UserAttributes, UserCreationAttributes> implements User
     declare fechaNacimiento: string;
     declare telefono: string;
     declare rol: string;
+    declare cargo?: string | null;
+    declare zonaAsignada?: string | null;
+    declare carneUltimos4?: string | null;
     declare foto?: string | null;
     declare faceId?: string | null;
     declare s3Key?: string | null;
@@ -97,6 +103,21 @@ User.init(
             validate: {
                 isIn: [['censista', 'administrador']]
             }
+        },
+        cargo: {
+            type: DataTypes.STRING(100),
+            allowNull: true,
+        },
+        zonaAsignada: {
+            type: DataTypes.STRING(100),
+            allowNull: true,
+            field: 'zona_asignada',
+        },
+        carneUltimos4: {
+            type: DataTypes.STRING(10),
+            allowNull: true,
+            defaultValue: '2180',
+            field: 'carne_ultimos4',
         },
         foto: {
             type: DataTypes.TEXT, // Soporta Base64 para la foto de la cámara/galería
